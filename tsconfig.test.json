@@ -1,0 +1,17 @@
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "module": "commonjs",
+        "moduleResolution": "node",
+        "lib": ["ES2022", "DOM"],
+        "strict": true,
+        "skipLibCheck": true,
+        "esModuleInterop": true,
+        "forceConsistentCasingInFileNames": true,
+        "noEmit": false,
+        "outDir": "build-test",
+        "rootDir": ".",
+        "types": []
+    },
+    "include": ["src/lib/**/*.ts", "scripts/validate.ts", "scripts/live-check.ts"]
+}
