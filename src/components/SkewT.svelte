@@ -15,6 +15,8 @@
     import { heightAtPressure, standardHeight } from '../lib/thermo';
 
     import type { Profile } from '../lib/profile';
+    import { onDestroy } from 'svelte';
+
     import {
         wetBulbTemperature,
         type CustomParcel,
@@ -31,6 +33,13 @@
 
     let svgEl: SVGSVGElement;
     let hover: { x: number; y: number; level: ProfileLevel } | null = null;
+    // Touch has no hover: a tap pins the nearest level readout until the next tap.
+    let pinnedHover: { x: number; y: number; level: ProfileLevel } | null = null;
+    let pressTimer: ReturnType<typeof setTimeout> | null = null;
+    let pressOrigin: { x: number; y: number } | null = null;
+    let longPressFired = false;
+
+    $: activeHover = pinnedHover ?? hover;
 
     // Portrait chart with a wind-barb column on the right.
     const VIEW_W = 600;
@@ -96,57 +105,154 @@
         };
     };
 
-    /**
-     * Snap to the real sounding level closest to the cursor's pressure — no
-     * interpolation to the cursor's exact height.
-     */
-    const onHover = (event: PointerEvent) => {
-        if (!hasProfile || !svgEl) {
-            hover = null;
-            return;
-        }
+    const insidePlot = (x: number, y: number): boolean =>
+        x >= M.left && x <= PLOT_RIGHT && y >= M.top && y <= VIEW_H - M.bottom;
 
-        const { x, y } = localPoint(event);
+    /** Snap to the real sounding level closest to the pointer's pressure. */
+    const levelAt = (x: number, y: number): ProfileLevel | null => {
+        if (!hasProfile || !insidePlot(x, y)) {
+            return null;
+        }
         const plotBottom = VIEW_H - M.bottom;
-
-        if (x < M.left || x > PLOT_RIGHT || y < M.top || y > plotBottom) {
-            hover = null;
-            return;
-        }
-
         const yNorm = (plotBottom - y) / plotH;
         const pHpa = P_BOTTOM * Math.exp(-yNorm * Math.log(P_BOTTOM / P_TOP));
-        const level = nearestLevelByPressure(profile.levels, pHpa);
-
-        hover = level ? { x, y, level } : null;
+        return nearestLevelByPressure(profile.levels, pHpa);
     };
 
-    /** Click inside the plot -> a starting (pressure, temperature) for a custom parcel. */
-    const onClick = (event: MouseEvent) => {
-        if (!onpick || !hasProfile || !svgEl) {
+    const pinAt = (x: number, y: number) => {
+        const level = levelAt(x, y);
+        pinnedHover = level ? { x, y, level } : null;
+    };
+
+    const pinAtEvent = (event: PointerEvent) => {
+        if (!svgEl) {
             return;
         }
-
         const { x, y } = localPoint(event);
-        const plotBottom = VIEW_H - M.bottom;
+        pinAt(x, y);
+    };
 
-        if (x < M.left || x > PLOT_RIGHT || y < M.top || y > plotBottom) {
-            return;
+    /** A starting (pressure, temperature) for a custom parcel. */
+    const parcelAt = (x: number, y: number): { p: number; t: number } | null => {
+        if (!hasProfile || !insidePlot(x, y)) {
+            return null;
         }
 
+        const plotBottom = VIEW_H - M.bottom;
         const yNorm = (plotBottom - y) / plotH;
         const pHpa = P_BOTTOM * Math.exp(-yNorm * Math.log(P_BOTTOM / P_TOP));
 
         // Below the station there is no ground to extrapolate to.
         if (profile.levels.length > 0 && pHpa > profile.levels[0].p + 0.5) {
-            return;
+            return null;
         }
 
         const xNorm = tf.domainX[0] + ((x - M.left) / plotW) * (tf.domainX[1] - tf.domainX[0]);
-        const tempC = xNorm - tf.skew * yNorm;
-
-        onpick({ p: pHpa, t: tempC });
+        return { p: pHpa, t: xNorm - tf.skew * yNorm };
     };
+
+    /** Mouse/pen hover only; touch gets a pinned readout instead. */
+    const onHover = (event: PointerEvent) => {
+        if (event.pointerType === 'touch' || !hasProfile || !svgEl) {
+            return;
+        }
+        pinnedHover = null;
+        const { x, y } = localPoint(event);
+        const level = levelAt(x, y);
+        hover = level ? { x, y, level } : null;
+    };
+
+    const clearPress = () => {
+        if (pressTimer !== null) {
+            clearTimeout(pressTimer);
+        }
+        pressTimer = null;
+        pressOrigin = null;
+    };
+
+    const onPointerDown = (event: PointerEvent) => {
+        if (event.pointerType !== 'touch' || !hasProfile || !svgEl) {
+            return;
+        }
+        const { x, y } = localPoint(event);
+        if (!insidePlot(x, y)) {
+            pinnedHover = null;
+            return;
+        }
+
+        pressOrigin = { x, y };
+        longPressFired = false;
+        pressTimer = setTimeout(() => {
+            pressTimer = null;
+            longPressFired = true;
+            const pick = parcelAt(x, y);
+            if (pick) {
+                onpick?.(pick);
+            }
+            pinAt(x, y);
+        }, 550);
+    };
+
+    const onPointerMove = (event: PointerEvent) => {
+        if (event.pointerType !== 'touch') {
+            onHover(event);
+            return;
+        }
+        if (pressTimer !== null && pressOrigin) {
+            const { x, y } = localPoint(event);
+            if (Math.hypot(x - pressOrigin.x, y - pressOrigin.y) > 8) {
+                clearPress();
+            }
+        }
+    };
+
+    const onPointerUp = (event: PointerEvent) => {
+        if (event.pointerType === 'touch') {
+            const { x, y } = localPoint(event);
+            const moved =
+                pressOrigin !== null &&
+                Math.hypot(x - pressOrigin.x, y - pressOrigin.y) > 8;
+
+            if (pressTimer !== null) {
+                clearPress();
+                if (!moved && !longPressFired) {
+                    pinAtEvent(event);
+                }
+            } else {
+                longPressFired = false;
+            }
+            return;
+        }
+
+        if (event.button !== 0 || !svgEl) {
+            return;
+        }
+        const { x, y } = localPoint(event);
+        const pick = parcelAt(x, y);
+        if (pick) {
+            onpick?.(pick);
+        }
+    };
+
+    const onPointerLeave = () => {
+        clearPress();
+        hover = null;
+    };
+
+    const onPointerCancel = () => {
+        clearPress();
+        longPressFired = false;
+    };
+
+    let lastProfile: unknown = null;
+    $: if (profile !== lastProfile) {
+        lastProfile = profile;
+        hover = null;
+        pinnedHover = null;
+        clearPress();
+    }
+
+    onDestroy(clearPress);
 
     const temperatureTicks = TEMPERATURE_TICKS.filter(t => t >= -40 && t <= 40).map(t => ({
         t,
@@ -202,9 +308,11 @@
     class="chart"
     role="img"
     aria-label="Skew-T diagram"
-    on:pointermove={onHover}
-    on:pointerleave={() => (hover = null)}
-    on:click={onClick}
+    on:pointerdown={onPointerDown}
+    on:pointermove={onPointerMove}
+    on:pointerup={onPointerUp}
+    on:pointercancel={onPointerCancel}
+    on:pointerleave={onPointerLeave}
 >
     <defs>
         <clipPath id={CLIP_ID}>
@@ -272,23 +380,23 @@
             />
         {/if}
 
-        {#if hover}
+        {#if activeHover}
             <line
                 x1={M.left}
                 x2={PLOT_RIGHT}
-                y1={py(hover.level.p)}
-                y2={py(hover.level.p)}
+                y1={py(activeHover.level.p)}
+                y2={py(activeHover.level.p)}
                 class="hover-line"
             />
             <circle
-                cx={px(hover.level.t, hover.level.p)}
-                cy={py(hover.level.p)}
+                cx={px(activeHover.level.t, activeHover.level.p)}
+                cy={py(activeHover.level.p)}
                 r="3.5"
                 class="hover-dot temp"
             />
             <circle
-                cx={px(hover.level.td, hover.level.p)}
-                cy={py(hover.level.p)}
+                cx={px(activeHover.level.td, activeHover.level.p)}
+                cy={py(activeHover.level.p)}
                 r="3.5"
                 class="hover-dot dew"
             />
@@ -324,12 +432,12 @@
 
     <text x={M.left} y={20} class="axis-title">Skew-T · T-ln(p)</text>
 
-    {#if hover}
-        {@const l = hover.level}
+    {#if activeHover}
+        {@const l = activeHover.level}
         {@const boxW = 250}
         {@const boxH = 46}
-        {@const bx = Math.min(Math.max(hover.x + 14, M.left + 4), PLOT_RIGHT - boxW - 4)}
-        {@const by = Math.min(Math.max(hover.y - boxH - 10, M.top + 4), VIEW_H - M.bottom - boxH - 4)}
+        {@const bx = Math.min(Math.max(activeHover.x + 14, M.left + 4), PLOT_RIGHT - boxW - 4)}
+        {@const by = Math.min(Math.max(activeHover.y - boxH - 10, M.top + 4), VIEW_H - M.bottom - boxH - 4)}
         <g class="tooltip" pointer-events="none">
             <rect x={bx} y={by} width={boxW} height={boxH} rx="4" />
             <text x={bx + 8} y={by + 17} class="tip-main">
@@ -351,6 +459,9 @@
         display: block;
         background: #1c1f24;
         border-radius: 6px;
+        touch-action: manipulation;
+        user-select: none;
+        -webkit-touch-callout: none;
     }
 
     path {

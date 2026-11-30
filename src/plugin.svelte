@@ -257,7 +257,8 @@
         <p class="note small">
             Time follows Windy's timeline. Parcels: SB (surface), MU (most unstable in the
             lowest 3 km), ML (mean of the lowest 100 hPa), virtual temperature correction.
-            Click the Skew-T to trace a custom parcel; drag the hodograph to move the storm.
+            Tap charts to inspect; click or long-press the Skew-T to trace a custom parcel;
+            drag the C marker on the hodograph to move the storm.
         </p>
     {:else}
         <p class="note">Click the map to load a sounding.</p>

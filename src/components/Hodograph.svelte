@@ -27,8 +27,16 @@
 
     let svgEl: SVGSVGElement;
     let dragging = false;
-    let hover: { x: number; y: number; sample: { z: number; u: number; v: number; x: number; y: number } } | null =
-        null;
+    type HoverState = {
+        x: number;
+        y: number;
+        sample: { z: number; u: number; v: number; x: number; y: number };
+    };
+
+    let hover: HoverState | null = null;
+    // Touch has no hover: tapping the trace pins the nearest sample readout.
+    let pinnedHover: HoverState | null = null;
+    $: activeHover = pinnedHover ?? hover;
 
     const heightColor = (z: number): string =>
         `hsl(${205 - 205 * (z / 12000)}, 85%, 62%)`;
@@ -182,11 +190,17 @@
     };
 
     const onDown = (event: PointerEvent) => {
-        if (!onmotionchange) {
+        if (!onmotionchange || !svgEl) {
+            return;
+        }
+        const { x, y } = localPoint(event);
+        // Only the C marker drags; a tap anywhere else is for inspecting.
+        if (Math.hypot(x - motionPt.x, y - motionPt.y) > 22) {
             return;
         }
         dragging = true;
         hover = null;
+        pinnedHover = null;
         (event.currentTarget as SVGSVGElement).setPointerCapture?.(event.pointerId);
         setFromEvent(event);
     };
@@ -196,7 +210,7 @@
             setFromEvent(event);
             return;
         }
-        if (!svgEl) {
+        if (!svgEl || event.pointerType === 'touch') {
             return;
         }
 
@@ -205,14 +219,34 @@
         hover = index >= 0 ? { x, y, sample: trace[index] } : null;
     };
 
-    const onUp = () => {
-        dragging = false;
+    const onUp = (event: PointerEvent) => {
+        if (dragging) {
+            dragging = false;
+            return;
+        }
+        if (event.pointerType !== 'touch' || !svgEl) {
+            return;
+        }
+
+        const { x, y } = localPoint(event);
+        const index = nearestPointIndex(trace, x, y, 28);
+        pinnedHover = index >= 0 ? { x, y, sample: trace[index] } : null;
     };
 
     const onLeave = () => {
         dragging = false;
         hover = null;
     };
+
+    const onCancel = () => {
+        dragging = false;
+    };
+
+    let lastLevels: unknown = null;
+    $: if (levels !== lastLevels) {
+        lastLevels = levels;
+        pinnedHover = null;
+    }
 </script>
 
 <svg
@@ -225,7 +259,7 @@
     on:pointerdown={onDown}
     on:pointermove={onMove}
     on:pointerup={onUp}
-    on:pointercancel={onUp}
+    on:pointercancel={onCancel}
     on:pointerleave={onLeave}
 >
     <defs>
@@ -312,8 +346,8 @@
             <text x={motionPt.x + 12} y={motionPt.y - 8}>C</text>
         </g>
 
-        {#if hover}
-            <circle cx={hover.sample.x} cy={hover.sample.y} r="5" class="hover-ring" />
+        {#if activeHover}
+            <circle cx={activeHover.sample.x} cy={activeHover.sample.y} r="5" class="hover-ring" />
         {/if}
     </g>
 
@@ -332,16 +366,16 @@
         <text x={CX - R - 14} y={CY + 4} class="dir">W</text>
     </g>
 
-    <text x="8" y={VIEW_H - 8} class="hint">drag to move storm motion</text>
+    <text x="8" y={VIEW_H - 8} class="hint">tap trace to inspect · drag C to move storm motion</text>
 
-    {#if hover}
-        {@const s = hover.sample}
+    {#if activeHover}
+        {@const s = activeHover.sample}
         {@const speed = Math.hypot(s.u, s.v)}
         {@const dir = toSpeedDir(s.u, s.v).dir}
         {@const boxW = 200}
         {@const boxH = 44}
-        {@const bx = Math.min(Math.max(hover.x + 12, 8), VIEW_W - boxW - 8)}
-        {@const by = Math.min(Math.max(hover.y - boxH - 10, 8), VIEW_H - boxH - 8)}
+        {@const bx = Math.min(Math.max(activeHover.x + 12, 8), VIEW_W - boxW - 8)}
+        {@const by = Math.min(Math.max(activeHover.y - boxH - 10, 8), VIEW_H - boxH - 8)}
         <g class="tooltip" pointer-events="none">
             <rect x={bx} y={by} width={boxW} height={boxH} rx="4" />
             <text x={bx + 8} y={by + 17} class="tip-main">

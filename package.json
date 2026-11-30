@@ -1,6 +1,6 @@
 {
     "name": "windy-plugin-sounding-lab",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "description": "Skew-T and hodograph for any point on the map, with CAPE, CIN, shear, SRH and storm motion.",
     "main": "dist/plugin.min.js",
     "type": "module",
