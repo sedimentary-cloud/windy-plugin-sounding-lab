@@ -13,7 +13,7 @@ CAPE/CIN、LCL、切变、SRH、Bunkers 风暴移动、临界角、湿球温度�
   可钉住最近层的 T/Td/RH 读数；桌面单击、手机长按放置自定义气块。
 - **Hodograph**：0–12 km 风矢端轨迹（按高度着色），0.5/1/3/6/9/12 km 彩色圆点，
   **左上角高度色标图例**，0–6 km 切变矢量，Bunkers RM/LM；**拖动 C 标记**移动风暴
-  （拖动后 SRH 实时重算）。视图按轨迹自动平移 + 放大，不再固定以 (0,0) 为中心；
+  （拖动后 SRH 与临界角实时重算）。视图按轨迹自动平移 + 放大，不再固定以 (0,0) 为中心；
   鼠标悬停或手机点击轨迹附近可钉住最近样本的高度/风速/风向。
 - **派生量**：SB/MU/ML 的 CAPE/CIN、LCL 高度/气压、0–1/0–6 km 切变、SRH 0–1/0–3 km、
   Bunkers 右移风暴、临界角；以及 LI/SI/K/TT/SWEAT/BRN/SHIP/STP/EHI、PWAT、
@@ -80,7 +80,7 @@ src/
     ├── hodograph.ts       # 视图拟合、圆环、颜色
     └── barbs.ts           # CMA 风羽几何
 scripts/
-├── validate.ts            # 175 项数值自检（npm test）
+├── validate.ts            # 179 项数值自检（npm test）
 ├── live-check.ts          # 对 Open-Meteo 的实况交叉验证（npm run check:live）
 ├── check-bundle.mjs       # 顶层 W/L 遮蔽检查 + stub import
 ├── dev-server.mjs         # HTTPS 9997 / HTTP 9996
@@ -328,12 +328,14 @@ Windy 现在会为**地面以下**的气压层也返回外插的温度/露点（
 - CAPE：SB/MU/ML 气块，干绝热到 LCL，再沿湿绝热；对 `Rd·(Tv_p − Tv_e)·d(ln p)` 积分。
 - SRH：Davies-Jones 离散形式，顺时针（veering）为正。
 - Bunkers：`V̄₀₋₆ ± 7.5 m/s`（垂直于 0–6 km 切变，指向右侧）。
-- 临界角：0–500 m 切变相对 0–6 km 切变的逆时针夹角。
+- 临界角（Esterheld & Giuliano 2008）：`storm motion − surface wind` 的**风暴相对入流**
+  与 **0–500 m 切变矢量**的夹角，范围 0–180°。接近 90° 表示低层入流几乎与切变正交，
+  streamwise vorticity 最强；用当前风暴移动（默认 Bunkers RM）计算，拖动 C 标记会同步变化。
 
 ## 数值验证
 
 ```bash
-npm test              # 175 项：解析恒等式、独立公式交叉验证、合成廓线已知答案
+npm test              # 179 项：解析恒等式、独立公式交叉验证、合成廓线已知答案
 npm run check:bundle  # 防止顶层 W/L 遮蔽 Windy 全局 + 用 stub 真实 import 一遍 bundle
 npm run check:live    # 真实数据：与 Open-Meteo 的 CAPE 对比（需外网）
 npm run verify        # build + check:bundle + test
@@ -353,9 +355,10 @@ npm run verify        # build + check:bundle + test
 | Guilin | 0 | 140 | —（对方为 MU CAPE） |
 | Oklahoma / Prague | 0 | 0 | —（稳定层结） |
 
-解析验证要点（当前 175 项）：湿绝热递减率 4.46 K/km（教科书 ~4.4）；LCL 与独立迭代法一致到 1 hPa；
+解析验证要点（当前 179 项）：湿绝热递减率 4.46 K/km（教科书 ~4.4）；LCL 与独立迭代法一致到 1 hPa；
 人工 3 K 浮力层 CAPE 与 `Rd·ΔT·ln(p₁/p₂)` 相差 < 1%；顺时针半圆 hodograph 的 SRH =
-`πR²`（313.6 vs 314.2）；Bunkers 几何、临界角 90°、风向→u/v 均逐位校验。
+`πR²`（313.6 vs 314.2）；Bunkers 几何、风向→u/v 均逐位校验；临界角用
+0°/90°/180° 三个构造用例，并复现 MetPy 文档示例 67.094°（实测 67.118°）。
 
 详见 [../docs/05-数值验证报告.md](../docs/05-数值验证报告.md)。
 
@@ -367,10 +370,10 @@ npm run verify        # build + check:bundle + test
 ### 当前状态
 
 - 仓库：`https://github.com/sedimentary-cloud/windy-plugin-sounding-lab`（可改回 private）
-- `author` / `repository` 已填，`version` 当前是 **1.0.1**
+- `author` / `repository` 已填，`version` 当前是 **1.0.2**
 - `.github/workflows/publish-plugin.yml` 已就绪，secret `WINDY_API_KEY` 已配置
-- 1.0.0 已验证可安装；当前配置版本是 1.0.1，重新跑 workflow 后 URL 中的版本号会变成
-  1.0.1（以日志为准）
+- 1.0.0 / 1.0.1 已验证可安装；当前配置版本是 1.0.2，重新跑 workflow 后 URL 中的版本号
+  会变成 1.0.2（以日志为准）
 
 ### 发布新版本
 

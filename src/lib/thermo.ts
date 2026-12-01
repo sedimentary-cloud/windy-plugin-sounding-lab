@@ -256,22 +256,27 @@ export const bunkersMotion = (levels: ProfileLevel[]): BunkersMotion => {
 };
 
 /**
- * Critical angle: angle in degrees measured counter-clockwise from the
- * 0-6 km shear vector to the 0-500 m shear vector (0..360).
+ * Critical angle (Esterheld & Giuliano 2008): angle in degrees (0..180)
+ * between the storm-relative inflow vector at the surface and the
+ * surface-0.5 km shear vector.
+ *
+ * The inflow vector is `storm motion - surface wind`, matching MetPy's
+ * `critical_angle`. Angles near 90 deg mean the low-level inflow is almost
+ * perpendicular to the shear vector (streamwise vorticity).
  */
-export const criticalAngle = (levels: ProfileLevel[]): number => {
-    const deep = bulkShear(levels, 0, 6000);
+export const criticalAngle = (levels: ProfileLevel[], motion: Wind): number => {
     const low = bulkShear(levels, 0, 500);
-    const cross = deep.u * low.v - deep.v * low.u;
-    const dot = deep.u * low.u + deep.v * low.v;
-    if (Math.hypot(deep.u, deep.v) < 0.1 || Math.hypot(low.u, low.v) < 0.1) {
+    const surface = windAtHeight(levels, 0);
+    const inflow = { u: motion.u - surface.u, v: motion.v - surface.v };
+
+    const lowMag = Math.hypot(low.u, low.v);
+    const inflowMag = Math.hypot(inflow.u, inflow.v);
+    if (!(lowMag > 0.1) || !(inflowMag > 0.1)) {
         return NaN;
     }
-    let deg = (Math.atan2(cross, dot) * 180) / Math.PI;
-    if (deg < 0) {
-        deg += 360;
-    }
-    return deg;
+
+    const cos = (low.u * inflow.u + low.v * inflow.v) / (lowMag * inflowMag);
+    return (Math.acos(Math.min(1, Math.max(-1, cos))) * 180) / Math.PI;
 };
 
 export interface ParcelPoint {
@@ -666,7 +671,7 @@ export const deriveMetrics = (levels: ProfileLevel[], motion: Wind): DerivedMetr
         srh03: stormRelativeHelicity(levels, motion, 0, 3000),
         rm: bunkers.rm,
         lm: bunkers.lm,
-        criticalAngle: criticalAngle(levels),
+        criticalAngle: criticalAngle(levels, motion),
     };
 };
 

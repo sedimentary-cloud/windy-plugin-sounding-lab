@@ -5,7 +5,7 @@ import type { ExternalPluginConfig } from '@windy/interfaces';
 
 const config: ExternalPluginConfig = {
     name: 'windy-plugin-sounding-lab',
-    version: '1.0.1',
+    version: '1.0.2',
     title: 'Sounding Lab 探空台',
     icon: '🌡️',
     description:

@@ -283,17 +283,30 @@ section('Hodograph geometry');
 
     near('bulk shear 0-6 km', windLength(bulkShear(straight, 0, 6000)), 20, 0.05);
 
-    // Critical angle: S6 = (10,0), S0.5 = (0,5)
+    // Critical angle: 0-500 m shear = (0,5), surface wind = (0,0).
     const angled: ProfileLevel[] = [
         level(1000, 0, 20, 5, 0, 0),
-        level(950, 500, 20, 5, 5, 270), // (0,5)
-        level(500, 6000, 20, 5, 10, 0), // hmm wind from 0 => v negative
+        level(950, 500, 20, 5, 0, 0),
+        level(500, 6000, 20, 5, 0, 0),
     ];
-    // build explicit vectors instead
     angled[0] = { ...angled[0], u: 0, v: 0, ws: 0, wd: 0 };
     angled[1] = { ...angled[1], u: 0, v: 5, ws: 5, wd: 270 };
     angled[2] = { ...angled[2], u: 10, v: 0, ws: 10, wd: 270 };
-    near('critical angle 90°', criticalAngle(angled), 90, 0.01, '°');
+
+    near('critical angle 90° (inflow perpendicular to shear)', criticalAngle(angled, { u: 5, v: 0 }), 90, 1e-9, '°');
+    near('critical angle 0° (inflow parallel to shear)', criticalAngle(angled, { u: 0, v: 5 }), 0, 1e-9, '°');
+    near('critical angle 180° (inflow opposite to shear)', criticalAngle(angled, { u: 0, v: -5 }), 180, 1e-9, '°');
+    check('calm storm-relative inflow gives NaN', Number.isNaN(criticalAngle(angled, { u: 0, v: 0 })));
+
+    // MetPy's documented example (shifted so the first level is z=0):
+    // wind speeds in kt, storm motion u=v=7 kt, expected 67.094°.
+    const mpP = [1000, 925, 850, 700, 500, 400];
+    const mpZ = [250, 700, 1500, 3100, 5720, 7120].map(z => z - 250);
+    const mpDir = [165, 180, 190, 210, 220, 250];
+    const mpSpd = [5, 15, 20, 30, 50, 60].map(v => v * 0.514444);
+    const mpLevels = mpP.map((p, i) => level(p, mpZ[i], 20, 5, mpSpd[i], mpDir[i]));
+    const storm = { u: 7 * 0.514444, v: 7 * 0.514444 };
+    near('MetPy critical angle example', criticalAngle(mpLevels, storm), 67.094, 0.1, '°');
 }
 
 section('Profile helpers');
@@ -1105,7 +1118,7 @@ section('Derived metrics on a realistic unstable profile');
     within('LCL height', metrics.lclZ, 300, 2500, ' m');
     within('0-6 km shear', metrics.shear06Mag, 10, 50, ' m/s');
     check('SRH 0-1 km is finite', Number.isFinite(metrics.srh01), `${metrics.srh01.toFixed(0)}`);
-    check('critical angle 0..360', metrics.criticalAngle >= 0 && metrics.criticalAngle <= 360);
+    check('critical angle 0..180', metrics.criticalAngle >= 0 && metrics.criticalAngle <= 180);
     lines.push(
         `  info CAPE=${metrics.cape.toFixed(0)} J/kg  CIN=${metrics.cin.toFixed(0)}  LCL=${metrics.lclZ.toFixed(0)} m  shear06=${metrics.shear06Mag.toFixed(1)} m/s  SRH01=${metrics.srh01.toFixed(0)}  SRH03=${metrics.srh03.toFixed(0)}`,
     );
