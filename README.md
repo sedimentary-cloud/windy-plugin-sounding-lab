@@ -1,23 +1,26 @@
 # Sounding Lab 探空台
 
 一个 Windy 插件：在地图上点一个点，同时给出 **Skew-T** 和 **hodograph**，以及
-CAPE / CIN / LCL / 切变 / SRH / Bunkers 风暴移动 / 临界角。
-
-![layout](src/screenshot.jpg)
+CAPE/CIN、LCL、切变、SRH、Bunkers 风暴移动、临界角、湿球温度、探空指数和自定义气块。
+桌面浏览器与手机 Safari 都可用；Windy 原生 App 目前不支持按 URL 安装第三方插件。
 
 ## 功能
 
-- **Skew-T**：竖版（600×760 viewBox），坐标文字是原来的 1.5 倍；等温线、干绝热线、湿绝热线、
-  混合比线，T 与 Td 两条曲线，LCL 标记，**SB / MU / ML 三条气团状态曲线**；横轴 -40…40 °C；
-  **右侧一列风羽**（长划 4 m/s、短划 2 m/s、三角旗 20 m/s，中国天气图惯例），按气压层对齐、
-  过密层自动抽稀。气压标签只标注 1000/850/700/500/300/200/150，避免大字重叠。
+- **Skew-T**：竖版（600×760 viewBox），坐标字号加大（13.5/12 px）；等温线、干绝热线、湿绝热线、
+  混合比线，T / Td / **Tw 湿球温度（灰虚线）**，LCL 标记，**SB / MU / ML 三条气团状态曲线**
+  （下方有显示开关）；横轴 -40…40 °C；**右侧一列风羽**（长划 4 m/s、短划 2 m/s、
+  三角旗 20 m/s，中国天气图惯例），按气压层对齐、过密层自动抽稀。鼠标悬停或手机点击
+  可钉住最近层的 T/Td/RH 读数；桌面单击、手机长按放置自定义气块。
 - **Hodograph**：0–12 km 风矢端轨迹（按高度着色），0.5/1/3/6/9/12 km 彩色圆点，
-  **左上角高度色标图例**，0–6 km 切变矢量，Bunkers RM/LM，**可拖动的风暴移动点**
-  （拖动后 SRH 实时重算）。视图按轨迹自动平移 + 放大，不再固定以 (0,0) 为中心。
-- **派生量**：SBCAPE、SBCIN、LCL 高度/气压、0–1/0–6 km 切变、SRH 0–1/0–3 km、
-  Bunkers 右移风暴、临界角。
+  **左上角高度色标图例**，0–6 km 切变矢量，Bunkers RM/LM；**拖动 C 标记**移动风暴
+  （拖动后 SRH 实时重算）。视图按轨迹自动平移 + 放大，不再固定以 (0,0) 为中心；
+  鼠标悬停或手机点击轨迹附近可钉住最近样本的高度/风速/风向。
+- **派生量**：SB/MU/ML 的 CAPE/CIN、LCL 高度/气压、0–1/0–6 km 切变、SRH 0–1/0–3 km、
+  Bunkers 右移风暴、临界角；以及 LI/SI/K/TT/SWEAT/BRN/SHIP/STP/EHI、PWAT、
+  0 °C/−20 °C 层高度、700–500 hPa 递减率。
 - **时间直接跟随 Windy 底部时间轴**（含动画播放），插件内不再有独立滑块。
 - 模型切换（按当前地点动态列出，如美国会出现 HRRR）、单点单击换点、右键菜单打开、URL 直达。
+- **逐小时探空**（`step: 1` + 服务端插值），跟随 Windy 时间轴；图表上方显示当前有效时间。
 
 ## 运行
 
@@ -65,15 +68,23 @@ src/
 ├── plugin.svelte          # 状态、数据请求、布局
 ├── pluginConfig.ts
 ├── components/
-│   ├── SkewT.svelte       # 纯 SVG 绘制
-│   └── Hodograph.svelte   # 纯 SVG + 拖拽
+│   ├── SkewT.svelte       # 纯 SVG 绘制 + 鼠标/触摸读数
+│   └── Hodograph.svelte   # 纯 SVG + 拖拽 + 触摸读数
 └── lib/
-    ├── thermo.ts          # 纯物理：LCL、湿绝热、CAPE/CIN、SRH、Bunkers、临界角
-    ├── profile.ts         # 把 Windy payload 变成 ProfileLevel[]
-    └── skewt.ts           # Skew-T 坐标变换与背景线生成
+    ├── thermo.ts          # 纯物理：LCL、湿绝热、CAPE/CIN、SRH、Bunkers、临界角、Tw/θw
+    ├── profile.ts         # 把 Windy payload 变成 ProfileLevel[]（含真实地面层）
+    ├── indices.ts         # LI/SI/K/TT/SWEAT/BRN/SHIP/STP/EHI 等指数
+    ├── models.ts          # 按地点解析可用模式
+    ├── interaction.ts     # 最近层/最近点
+    ├── skewt.ts           # Skew-T 坐标变换与背景线生成
+    ├── hodograph.ts       # 视图拟合、圆环、颜色
+    └── barbs.ts           # CMA 风羽几何
 scripts/
-├── validate.ts            # 60 项数值自检（npm test）
-└── live-check.ts          # 对 Open-Meteo 的实况交叉验证（npm run check:live）
+├── validate.ts            # 175 项数值自检（npm test）
+├── live-check.ts          # 对 Open-Meteo 的实况交叉验证（npm run check:live）
+├── check-bundle.mjs       # 顶层 W/L 遮蔽检查 + stub import
+├── dev-server.mjs         # HTTPS 9997 / HTTP 9996
+└── publish.mjs            # 手动上传到 windy-plugins.com
 ```
 
 `lib/` 不依赖 `@windy/*`，所以可以直接在 Node 里跑测试。
@@ -149,13 +160,14 @@ Windy 的点预报模式并非全局固定：HRRR 只覆盖美国、AROME 只覆
 | 加载中 | 标题立即显示新点坐标（地名到达后替换），图区显示等高骨架屏，**不显示上一个点的图** |
 | 新请求失败 | 显示错误 + `retry`，不会回退到旧数据 |
 | 20 s 仍未返回 | 超时中断，提示重试 |
-| 高程接口慢/失败 | 最多等 2 s，失败按 0 处理，不阻塞探空图 |
+| 地面海拔 | 优先 `header.elevation`；`getElevation()` 最多等 2 s 作兜底，不阻塞探空图 |
 | 关闭插件 | 取消进行中的请求与防抖计时器 |
-| 拖动风暴点后换点 | 风暴移动重置为 Bunkers |
+| 拖动 C 标记后换点 | 风暴移动重置为 Bunkers |
 | 手动改过风暴移动 | 「reset storm motion to Bunkers」按钮独占一行、100% 宽，放在指标区上方 |
 | 时间轴 | 不提供插件内滑块；订阅 `store('timestamp')`，Windy 时间轴一动就重绘 |
 | 动画播放 | 每个时间步都会更新探空与派生量（纯本地计算，不再发请求） |
 | 时间超出已加载范围 | 取最近的时次并显示黄色提示（例如切到 Archive、或超过 10 天） |
+| 手机点击图表 | 钉住最近层/最近样本读数；长按 Skew-T 才放置自定义气块 |
 
 关键实现：`requestSeq`（最新者胜）+ `AbortController`（真正取消网络请求）+
 `sounding + elevation` 一起 `Promise.all` 并在同一时刻提交（避免 A 点的高程配 B 点的探空）。
@@ -198,7 +210,7 @@ Windy 的点预报模式并非全局固定：HRRR 只覆盖美国、AROME 只覆
 | ML | 最低 100 hPa 的 θ 与混合比按气压加权平均 | 绿 `#7ee787`，点线 |
 | Tw | 湿球温度：同气压下与气块 θe 相同的饱和温度（绝热饱和温度） | 灰 `#9aa0a6`，虚线 |
 
-- 三条曲线各自从起始层画到图顶；MU 的起始层画一个小圆点。
+- 三条气块曲线各自从起始层画到图顶；MU 的起始层画一个小圆点。Tw 是环境曲线，逐层计算。
 - 只画轨迹，**不填充**正/负面积。
 - Skew-T 下方有 **SB / MU / ML** 三个切换按钮，默认只显示 **MU + ML**（SB 关闭）；
   指标区的 `SBCAPE/SBCIN`、`MUCAPE/MUCIN`、`MLCAPE/MLCIN` 也跟随切换，全部关闭时整组隐藏。
@@ -207,7 +219,7 @@ Windy 的点预报模式并非全局固定：HRRR 只覆盖美国、AROME 只覆
 
 ### 点击生成自定义气块
 
-在 Skew-T 图区点击任意位置（地面气压以上）会生成一条自定义气块曲线：
+在 Skew-T 图区点击（桌面）或长按约 0.55 s（触摸）会生成一条自定义气块曲线；触摸短按只钉住读数：
 
 - 起始层：点击所在的气压 `p`；温度 `T` 用点击位置的温度。
 - 水汽：取该气压上的**环境露点** `Td_env`（不是点击温度），因此气块在起始层是未饱和的。
@@ -226,7 +238,7 @@ Windy 的点预报模式并非全局固定：HRRR 只覆盖美国、AROME 只覆
 - 圆环标签只在圆环的 45° 位置落进绘图圆内时才显示，避免文字堆在角落。
 - 左上角是高度色标（0–12 km 连续渐变）；轨迹上的高度标记改成同色实心圆点，不再逐个写
   “6 km” 之类的文字，拥挤问题随之消失。
-- 拖动风暴点时视图不重算（motion 不参与包围盒），所以拖动过程稳定。
+- 拖动 C 标记时视图不重算（motion 不参与包围盒），所以拖动过程稳定；点击轨迹附近会钉住最近样本读数。
 
 ### 地面点取的是真实站点值，不是海平面换算值
 
@@ -252,20 +264,20 @@ Windy 的 v3 点预报里 `data.temperature` / `data.pressure` 是**海平面换
 Windy 现在会为**地面以下**的气压层也返回外插的温度/露点（以前没有）。这些层不能出现在
 探空图上，否则廓线会从半空往下多出一截。处理方式：
 
-- 以 `data.pressure`（地面气压）为硬边界，**任何 `p ≥ p_地面 − 0.5 hPa` 的模式层都丢弃**；
-- 同时丢弃 `z < 0`（低于站点）的层，防止模式地形平滑造成的边缘情况；
+- 以推导出的站点气压 `p_sfc`（见上一节）为硬边界，**任何 `p > p_sfc − 0.5 hPa` 的模式层都丢弃**；
+- 同时丢弃 `z < −1 m`（低于站点）的层，防止模式地形平滑造成的边缘情况；
 - 地面点（`z = 0`）始终单独加入，所以曲线从真正的地面开始；
 - 气压轴本身不变（仍从 1050 hPa 画起，高海拔站点下方留白是正常的）。
 
 ### 数值精度约定
 
-- **高度（km）**：2 位小数——Skew-T 左侧高度刻度、Skew-T 悬停、Hodograph 悬停、指标区 LCL。
-  例如 `1.23k`、`6.00 km`。
+- **高度（km）**：2 位小数——Skew-T 左侧高度刻度、Skew-T 悬停/点击、Hodograph 悬停/点击、
+  指标区 LCL。例如 `1.23k`、`6.00 km`。
 - **0 °C / −20 °C 层高度**：用米、取整数，例如 `3650 m`。
-- **风速 / 风向**：1 位小数——Hodograph 悬停、圆环刻度、指标区切变/风暴移动。
+- **风速 / 风向**：1 位小数——Hodograph 悬停/点击、圆环刻度、指标区切变/风暴移动。
   例如 `18.0 km/h`、`245.0°`。
 - Hodograph 左上角的高度色标是连续色带，刻度保持 `0 / 6 / 12 km` 的示意值，不做小数展开。
-- 温度/露点仍为 1 位小数，气压取整，CAPE/SRH 取整。
+- 温度/露点/湿球温度 1 位小数，气压取整，CAPE/SRH 取整。
 
 ### 移动端：点击读数
 
@@ -274,8 +286,10 @@ Windy 现在会为**地面以下**的气压层也返回外插的温度/露点（
 - **Skew-T**：在图区点一下，会钉住离该气压最近的真实层，提示内容和鼠标悬停一致（`p·z`、`T/Td/RH`）；再点别处或点图外清除。
 - **长按 Skew-T**（约 0.55 s）才会放置自定义气块；短按只读数，避免误触。
 - **Hodograph**：点轨迹附近（28 px 内）会钉住最近样本的高度、风速、风向；点空白处清除。
-- **拖动风暴移动点**改为只拖 C 标记，避免和“点击读数”冲突。
+- **拖动 C 标记**才会移动风暴点，避免和“点击读数”冲突。
 - 鼠标端行为不变：悬停读数、点击放置自定义气块。
+- 手机 Safari 必须先登录 Windy；未登录时打开 `/plugin/sounding-lab` 会被重定向回
+  `windy.com/?lat/lon`。Windy 原生 App 目前没有 “install from URL”，也不支持 private 插件。
 
 ### 邻近悬停读数
 
@@ -283,17 +297,17 @@ Windy 现在会为**地面以下**的气压层也返回外插的温度/露点（
 
 | 图 | 触发 | 显示 |
 | --- | --- | --- |
-| Skew-T | 鼠标在图区内 | 按**对数气压**吸附到最近的**实际探空层**（不插值到任意高度），画一条水平虚线 + T/Td 圆点，tooltip 显示 `气压 · 高度`、`T · Td · RH` |
-| Hodograph | 鼠标距轨迹 ≤ 28 px | 高亮最近的轨迹点，tooltip 显示 `高度 · 风速（用户单位）· 风向(来向)` |
+| Skew-T | 鼠标在图区内悬停，或手机点击 | 按**对数气压**吸附到最近的**实际探空层**（不插值到任意高度），画一条水平虚线 + T/Td 圆点，tooltip 显示 `气压 · 高度`、`T · Td · RH` |
+| Hodograph | 鼠标距轨迹 ≤ 28 px，或手机点击轨迹附近 | 高亮最近的轨迹点，tooltip 显示 `高度 · 风速（用户单位）· 风向(来向)` |
 
-- 离开图区即清除；风羽、指标等不受影响。
-- Hodograph 拖动风暴移动点时悬停读数会自动关闭，松开鼠标再靠近轨迹即可恢复。
+- 鼠标离开图区清除悬停；点击钉住的读数会保留到下一次点击或点图外。风羽、指标等不受影响。
+- Hodograph 拖动 C 标记时悬停读数会自动关闭，松开后再靠近/点击轨迹即可恢复。
 - Skew-T 的数值严格来自探空实有层；Hodograph 用的是画出来的 0–12 km、250 m 间隔采样点。
 
 ### 风羽
 
 - 单位固定为 **m/s**，不跟随用户的风速单位：长划 = 4 m/s，短划 = 2 m/s，三角旗 = 20 m/s
-  （中国天气图惯例）。想改成 5 m/s 长划，改 `SkewT.svelte` 顶部的
+  （中国天气图惯例）。想改成 5 m/s 长划，改 `src/lib/barbs.ts` 顶部的
   `BARB_FULL = 5`、`BARB_HALF = 2.5`、`BARB_FLAG = 25` 即可。
 - 杆指向风的**来向**；北半球风羽画在“从站点看向来向”的右侧。
 - 近地面模式层很密（1000/950/925/900 hPa 只差几像素），会自动抽稀到最小 18 px 间距，
@@ -304,12 +318,14 @@ Windy 现在会为**地面以下**的气压层也返回外插的温度/露点（
 
 ## 数据与公式约定
 
-- 数据：`getPointForecastData(model, { lat, lon, step: 3, days: 5 }, { sounding: true })`。
+- 数据：`getPointForecastData(model, { lat, lon, step: 1, days: 10, interpolate: true },
+  { header: true, sounding: true })`；账号无权请求 10 天时退回 5 天。
 - 层：`header.availableLevels` 中后缀为 `h` 的项，`850h` → 850 hPa。
-- 高度：`gh-<lvl>`（海拔）减去站点 `getElevation()`（AGL）；地面点用 `data.pressure`。
+- 高度：`gh-<lvl>`（ASL）减去 `header.elevation`（模型地形，AGL）；地面点用 `-surface`
+  键，地面气压由最低可用层外推。
 - 温度 K → °C；风 m/s；风向是**来向**。
 - `u = -spd·sin(dir)`，`v = -spd·cos(dir)`。
-- CAPE：地面气块，干绝热到 LCL，再沿湿绝热；对 `Rd·(Tv_p − Tv_e)·d(ln p)` 积分。
+- CAPE：SB/MU/ML 气块，干绝热到 LCL，再沿湿绝热；对 `Rd·(Tv_p − Tv_e)·d(ln p)` 积分。
 - SRH：Davies-Jones 离散形式，顺时针（veering）为正。
 - Bunkers：`V̄₀₋₆ ± 7.5 m/s`（垂直于 0–6 km 切变，指向右侧）。
 - 临界角：0–500 m 切变相对 0–6 km 切变的逆时针夹角。
@@ -317,7 +333,7 @@ Windy 现在会为**地面以下**的气压层也返回外插的温度/露点（
 ## 数值验证
 
 ```bash
-npm test              # 60 项：解析恒等式、独立公式交叉验证、合成廓线已知答案
+npm test              # 175 项：解析恒等式、独立公式交叉验证、合成廓线已知答案
 npm run check:bundle  # 防止顶层 W/L 遮蔽 Windy 全局 + 用 stub 真实 import 一遍 bundle
 npm run check:live    # 真实数据：与 Open-Meteo 的 CAPE 对比（需外网）
 npm run verify        # build + check:bundle + test
@@ -327,9 +343,9 @@ npm run verify        # build + check:bundle + test
 > Windy 的全局 `W`，导致 `Cannot access 'W' before initialization`，而 Windy 把它
 > 显示成“服务器未运行/证书无效”。用 `VIEW_W` 这类名字，或跑 `check:bundle`。
 
-结果（2026-11-30）：
+结果（2026-11-30 的实况交叉验证，对比的是 SBCAPE）：
 
-| 站点 | 本插件 CAPE | Open-Meteo CAPE | 比值 |
+| 站点 | 本插件 SBCAPE | Open-Meteo CAPE | 比值 |
 | --- | --- | --- | --- |
 | Darwin | 4108 | 4490 | 0.91 |
 | Manaus | 2750 | 2770 | 0.99 |
@@ -337,7 +353,7 @@ npm run verify        # build + check:bundle + test
 | Guilin | 0 | 140 | —（对方为 MU CAPE） |
 | Oklahoma / Prague | 0 | 0 | —（稳定层结） |
 
-解析验证要点：湿绝热递减率 4.46 K/km（教科书 ~4.4）；LCL 与独立迭代法一致到 1 hPa；
+解析验证要点（当前 175 项）：湿绝热递减率 4.46 K/km（教科书 ~4.4）；LCL 与独立迭代法一致到 1 hPa；
 人工 3 K 浮力层 CAPE 与 `Rd·ΔT·ln(p₁/p₂)` 相差 < 1%；顺时针半圆 hodograph 的 SRH =
 `πR²`（313.6 vs 314.2）；Bunkers 几何、临界角 90°、风向→u/v 均逐位校验。
 
@@ -348,21 +364,31 @@ npm run verify        # build + check:bundle + test
 `pluginConfig.ts` 已设置 `private: true`：插件不会出现在 Windy 的插件库里，但仍托管在
 `windy-plugins.com`。拿到 URL 的人可以安装；Windy 不接受把插件放在自己的服务器上。
 
-### 一次性准备
+### 当前状态
 
-1. 把 `sounding-lab` 推到一个 GitHub 仓库（私有仓库也可以）。
-2. 改掉 `pluginConfig.ts` / `package.json` 里的占位符 `author`、`repository`，并保证两处
-   `version` 一致。
-3. 在 https://api.windy.com/keys 创建 **Windy Plugins API** key。
-4. 仓库 Settings → Secrets and variables → Actions → 新建 `WINDY_API_KEY`，填入该 key。
-5. 仓库里已经有 `.github/workflows/publish-plugin.yml`（安装、测试、构建、上传）。
+- 仓库：`https://github.com/sedimentary-cloud/windy-plugin-sounding-lab`（可改回 private）
+- `author` / `repository` 已填，`version` 当前是 **1.0.1**
+- `.github/workflows/publish-plugin.yml` 已就绪，secret `WINDY_API_KEY` 已配置
+- 1.0.0 已验证可安装；当前配置版本是 1.0.1，重新跑 workflow 后 URL 中的版本号会变成
+  1.0.1（以日志为准）
+
+### 发布新版本
+
+1. 改 `pluginConfig.ts` 和 `package.json` 的 `version`（必须一致）
+2. commit + push
+3. Actions → `publish-plugin` → Run workflow
+4. 在 `Publish Plugin` 日志里复制 URL：
+
+```
+https://windy-plugins.com/<你的 Windy userId>/windy-plugin-sounding-lab/<version>/plugin.min.js
+```
 
 ### 一条命令手动发布（不走 GitHub Actions）
 
-如果不想配 GitHub Actions，在能访问 `node.windy.com` 的机器上直接跑：
+在能访问 `node.windy.com` 的机器上：
 
 ```bash
-WINDY_API_KEY=... WINDY_PLUGIN_REPO=owner/repo npm run release
+WINDY_API_KEY=... WINDY_PLUGIN_REPO=sedimentary-cloud/windy-plugin-sounding-lab npm run release
 ```
 
 - 会先 `npm run build`，再合并 `plugin-info.json`、打包 `dist` 并上传；
@@ -370,29 +396,24 @@ WINDY_API_KEY=... WINDY_PLUGIN_REPO=owner/repo npm run release
 - 只打包不上传：加 `WINDY_PUBLISH_DRY_RUN=1`；
 - 需要 Node 18+ 和 `tar`。
 
-> 当前这个开发沙箱连不上 `node.windy.com`，所以上传必须在你自己的终端或 GitHub Actions 里执行。
-
-### 发布
-
-Actions → publish-plugin → Run workflow。`Publish Plugin` 步骤的日志会返回插件 URL：
-
-```
-https://windy-plugins.com/<你的 Windy userId>/windy-plugin-sounding-lab/1.0.0/plugin.min.js
-```
+> WSL/这个开发沙箱直连 `node.windy.com` 会超时；用 GitHub Actions 最稳。
+> Windows PowerShell 的 `curl.exe -4` 能连到上传端点，但大文件上传不一定稳定。
 
 ### 让别人安装
 
-1. 打开 https://www.windy.com/plugins
+1. 用浏览器打开 https://www.windy.com/plugins，**先登录 Windy**
 2. 找到 **Load plugin directly from URL**
 3. 粘贴上面的 `plugin.min.js` URL，点 **install untrusted plugin**
 4. 安装后打开 https://www.windy.com/plugin/sounding-lab （就是 `routerPath`），或从插件菜单进入
 
-手机浏览器同样可用；Windy 原生 App 不支持按 URL 安装第三方插件。
+手机浏览器同样可用，但**必须登录**；未登录时打开 `/plugin/...` 会被重定向回
+`windy.com/?lat/lon`。Windy 原生 App 没有 “install from URL”，也不支持 private 插件；
+官方计划只对未来已审核的公开插件开放 App。
 
 ### 更新
 
-把 `pluginConfig.ts` 和 `package.json` 的 `version` 一起加一，重新跑 workflow。已安装用户会收到
-更新提示，发布超过 7 天后由 Windy 自动更新。每次发布的新 URL 都带版本号，分享新版时用新 URL。
+重新发布后，已安装用户会收到更新提示，发布超过 7 天后由 Windy 自动更新。每次发布的新 URL
+都带版本号，分享新版时用新 URL。
 
 ### 注意
 
@@ -406,11 +427,12 @@ https://windy-plugins.com/<你的 Windy userId>/windy-plugin-sounding-lab/1.0.0/
 1. 打开插件，Console 里应出现一行 `[sounding-lab] response { keys, headerLevels, soundingKeys, derivedLevels }`。
    `soundingKeys > 0` 且 `derivedLevels > 2` 就说明数据侧正常。
 2. 850/500 hPa 的温度应在气候合理范围（中纬 850：−10…15 °C，500：−35…−10 °C）。
-3. 如果提示 “response has no sounding section”，点 **log payload to console**，
+3. 如果提示 “response has no sounding section”，在 error 状态点 **log payload** 按钮，
    确认 `sounding` 与 `wind-*` 键是否存在；换模型再试。
-4. 点地图换点，两张图应同时更新；拖动 hodograph，SRH 数字应变化。
+4. 点地图换点，两张图应同时更新；拖动 **C 标记**，SRH 数字应变化。
 5. 拖动 Windy 底部时间轴：探空与 hodograph 应实时跟着变，控制台不再发新请求。
 6. 点播放：曲线随动画逐帧更新；暂停后停在当前时刻。
+7. 手机 Safari：点 Skew-T 应钉住最近层读数；长按放置自定义气块；点 hodograph 轨迹应钉住样本读数。
 
 ## 故障排查：Windy 说“服务器未运行 / 证书无效”
 
@@ -435,6 +457,7 @@ await import('https://localhost:9997/plugin.js')
 | `Failed to fetch dynamically imported module` + 404 | dev-mode 里粘贴的 URL 路径不对 | 必须精确到 `/plugin.js`，不能是根路径或 `plugin.min.js` 之外的拼写 |
 | `Cannot access 'W' before initialization` | 顶层变量 `W` 遮蔽了 Windy 的全局 `W` | 改名（如 `VIEW_W`），跑 `npm run check:bundle` |
 | `Cannot destructure ... of undefined` / `W.xxx is not defined` | 插件运行时依赖的 Windy 模块不存在 | 看 Console 具体行号，反馈给开发者 |
+| 手机打开 `/plugin/...` 被重定向到 `/?lat/lon` | 浏览器未登录，或该浏览器没装插件 | 登录 Windy，在 windy.com/plugins 用 **Load plugin directly from URL** 安装；装完再打开 |
 
 其他容易忽略的点：
 
@@ -443,11 +466,17 @@ await import('https://localhost:9997/plugin.js')
 - Safari 对子资源更严格，建议把证书装进系统钥匙串并信任。
 - 如果 dev-mode 里还挂着旧 URL 的同名插件，先卸载再加载。
 - 插件加载失败后，刷新 windy.com 再点一次，避免缓存失败状态。
+- Windy App 里没有 “install from URL”；不要用 App 的插件图标判断网页插件是否可用。
 
 ## 已知限制
 
-- 只算**地面气块**（SBCAPE）。强对流环境里 MUCAPE 往往更大，后续可以加最不稳定气块。
-- 没有画 CAPE 阴影、没有画湿绝热/混合比之外的对流指数标注。
-- 风暴移动默认 Bunkers，拖动后不写回 URL。
-- 模型只列了 ECMWF / ICON / GFS，可按需加 `mblue`、`iconD2` 等。
-- `screenshot.jpg` 还是模板占位图，发布前需替换。
+- 气块只有 SB / MU / ML；没有 effective inflow layer，所以 SCP 和 effective 版 STP 未实现，
+  STP 用的是 fixed 版。
+- 没有填充 CAPE 正/负面积；T 与 Td 之间填充的是湿度区。
+- 指数缺层时显示 `n/a`；`n/a` 的具体原因目前靠 `title` 展示，触屏上看不到详细原因。
+- 风暴移动默认 Bunkers，手动拖动后不写回 URL。
+- 手机端只支持浏览器（Safari/Chrome）与添加到主屏幕；Windy 原生 App 不支持 URL 安装，
+  也不支持 private 插件。
+- `private` 插件不在插件库中，只能通过分享的 `plugin.min.js` URL 安装。
+- Hodograph 设了 `touch-action: none`，在图表上滑动不会滚动页面；从图表外区域滚动。
+- `src/screenshot.jpg` 仍是模板占位图，公开上架前需要替换。
